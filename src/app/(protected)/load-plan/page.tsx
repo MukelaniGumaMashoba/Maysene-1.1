@@ -1378,16 +1378,6 @@ export default function LoadPlanPage() {
     return Number.isNaN(date.getTime()) ? "" : date.toISOString();
   };
 
-  const formatMileageTime = (value: string | null) => {
-    if (!value) return "";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleString("en-ZA", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  };
-
   const handleExportTripSummary = async (trip: any) => {
     const assignments = parseJsonField(trip.vehicleassignments) || [];
     const vehicle = assignments[0]?.vehicle?.name || "";
@@ -1438,8 +1428,6 @@ export default function LoadPlanPage() {
     let openingKm = "";
     let closingKm = "";
     let actualKm = "";
-    let openingKmTime = "";
-    let closingKmTime = "";
 
     const mileageVehicle = getVehicleRegistration(trip);
     const openingAt = toIsoOrEmpty(trip.created_at);
@@ -1463,11 +1451,9 @@ export default function LoadPlanPage() {
 
           if (opening?.km != null) {
             openingKm = String(opening.km);
-            openingKmTime = formatMileageTime(opening.time);
           }
           if (closing?.km != null) {
             closingKm = String(closing.km);
-            closingKmTime = formatMileageTime(closing.time);
           }
           if (opening?.km != null && closing?.km != null) {
             actualKm = String(closing.km - opening.km);
@@ -1492,9 +1478,7 @@ export default function LoadPlanPage() {
       "Driver Name": driverName,
       "Expected KM": trip.estimated_distance || "",
       "Opening KM": openingKm,
-      "Opening KM time": openingKmTime,
       "Closing KM": closingKm,
-      "Closing KM time": closingKmTime,
       "Actual KM": actualKm,
       "Trip Status 1 - Pending": status1,
       "Trip Status 2 - Accepted": status2,
