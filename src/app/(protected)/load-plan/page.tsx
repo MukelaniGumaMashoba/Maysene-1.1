@@ -1323,6 +1323,71 @@ export default function LoadPlanPage() {
     { id: "b", title: "TRADELANDER 5 CC", addr: "Randfontein, South Africa" },
   ]);
 
+  // Mileage helpers: opening reading uses trips.created_at, closing uses
+  // the last trips.status_history entry (text[] of JSON strings).
+  const parseStatusHistory = (raw: any): any[] => {
+    if (!raw) return [];
+    let value = raw;
+    if (typeof value === "string") {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        return [];
+      }
+    }
+    if (!Array.isArray(value)) return [];
+    return value
+      .map((entry) => {
+        if (typeof entry !== "string") return entry;
+        try {
+          return JSON.parse(entry);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+  };
+
+  const getLastStatusTimestamp = (history: any[]): string => {
+    let latest: number | null = null;
+    history.forEach((entry) => {
+      const raw = entry?.timestamp || entry?.recorded_at;
+      if (!raw) return;
+      const ms = new Date(raw).getTime();
+      if (Number.isNaN(ms)) return;
+      if (latest === null || ms > latest) latest = ms;
+    });
+    return latest !== null ? new Date(latest).toISOString() : "";
+  };
+
+  const getVehicleRegistration = (trip: any): string => {
+    const assignments = parseJsonField(trip.vehicleassignments) || [];
+    const fromAssignment = assignments[0]?.vehicle?.name;
+    if (fromAssignment) return String(fromAssignment).trim();
+    if (typeof trip.vehicle === "string" && trip.vehicle.trim()) {
+      return trip.vehicle.trim();
+    }
+    const vehicles = parseJsonField(trip.vehicles) || [];
+    const fromVehicles = vehicles[0]?.name || vehicles[0]?.registration_number;
+    return fromVehicles ? String(fromVehicles).trim() : "";
+  };
+
+  const toIsoOrEmpty = (value: any): string => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+  };
+
+  const formatMileageTime = (value: string | null) => {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString("en-ZA", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  };
+
   const handleExportTripSummary = async (trip: any) => {
     const assignments = parseJsonField(trip.vehicleassignments) || [];
     const vehicle = assignments[0]?.vehicle?.name || "";
@@ -1373,23 +1438,39 @@ export default function LoadPlanPage() {
     let openingKm = "";
     let closingKm = "";
     let actualKm = "";
+    let openingKmTime = "";
+    let closingKmTime = "";
 
-    if (vehicle) {
+    const mileageVehicle = getVehicleRegistration(trip);
+    const openingAt = toIsoOrEmpty(trip.created_at);
+    const closingAt =
+      getLastStatusTimestamp(parseStatusHistory(trip.status_history)) ||
+      toIsoOrEmpty(trip.enddate || trip.end_date);
+
+    if (mileageVehicle && openingAt) {
       try {
-        const from = trip.startdate ? new Date(trip.startdate).toISOString() : "";
-        const to = trip.end_date ? new Date(trip.end_date).toISOString() : trip.enddate ? new Date(trip.enddate).toISOString() : "";
-        const res = await fetch("/api/vehicle/mileage", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ vehicles: [{ reg: vehicle, from, to }] }),
+        const params = new URLSearchParams({
+          reg: mileageVehicle,
+          openingAt,
         });
+        if (closingAt) params.set("closingAt", closingAt);
+
+        const res = await fetch(`/api/vehicle/mileage/trip?${params.toString()}`);
         if (res.ok) {
           const mileageData = await res.json();
-          const result = Array.isArray(mileageData) ? mileageData.find((m: any) => m.start_mileage != null || m.distance_km != null) : null;
-          if (result) {
-            openingKm = result.start_mileage != null ? String(result.start_mileage) : "";
-            closingKm = result.end_mileage != null ? String(result.end_mileage) : "";
-            actualKm = result.distance_km != null ? String(result.distance_km) : "";
+          const opening = mileageData?.opening;
+          const closing = mileageData?.closing;
+
+          if (opening?.km != null) {
+            openingKm = String(opening.km);
+            openingKmTime = formatMileageTime(opening.time);
+          }
+          if (closing?.km != null) {
+            closingKm = String(closing.km);
+            closingKmTime = formatMileageTime(closing.time);
+          }
+          if (opening?.km != null && closing?.km != null) {
+            actualKm = String(closing.km - opening.km);
           }
         }
       } catch (err) {
@@ -1411,7 +1492,9 @@ export default function LoadPlanPage() {
       "Driver Name": driverName,
       "Expected KM": trip.estimated_distance || "",
       "Opening KM": openingKm,
+      "Opening KM time": openingKmTime,
       "Closing KM": closingKm,
+      "Closing KM time": closingKmTime,
       "Actual KM": actualKm,
       "Trip Status 1 - Pending": status1,
       "Trip Status 2 - Accepted": status2,
