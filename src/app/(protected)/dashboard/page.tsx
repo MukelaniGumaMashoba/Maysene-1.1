@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { getDashboardStats } from "@/lib/stats/dashboard";
 import { createClient } from "@/lib/supabase/client";
+import { updateVehicleAvailability as updateVehicleAvailabilityRequest } from "@/lib/utils/vehicle-availability";
 import JobAssignmentsDashboard from "@/components/jobs/jobsStat";
 import RecentActivityList from "@/components/dashboard/recentActivities";
 import FinancialsPanel from "@/components/financials/FinancialsPanel";
@@ -987,16 +988,7 @@ const updateDriverAvailability = async (driverId: string | number, availability:
 }
 
 const updateVehicleAvailability = async (vehicleId: string | number, availability: boolean) => {
-  const supabase = createClient() as any;
-  const { data, error } = await supabase
-    .from('vehiclesc')
-    .update({
-      vehicle_available: availability,
-      vehicle_not_available_reason: availability ? '--' : 'Manual',
-    })
-    .eq('id', vehicleId);
-  if (error) throw error;
-  return data;
+  return updateVehicleAvailabilityRequest([vehicleId], availability);
 }
 
 export default function Dashboard() {
