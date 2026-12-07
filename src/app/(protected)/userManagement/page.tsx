@@ -429,8 +429,8 @@ export default function SettingsPage() {
                 <DialogContent
                   className={
                     addUserRole === "driver"
-                      ? "max-w-3xl max-h-[90vh] overflow-y-auto"
-                      : "max-w-md"
+                      ? "w-[95vw] sm:max-w-5xl min-h-[70vh] max-h-[92vh] overflow-y-auto"
+                      : "w-[95vw] sm:max-w-2xl min-h-[60vh] max-h-[90vh] overflow-y-auto"
                   }
                 >
                   <DialogHeader>
