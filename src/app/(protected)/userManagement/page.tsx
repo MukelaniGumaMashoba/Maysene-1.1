@@ -39,9 +39,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Settings, MapPin, Plus, Edit, Trash2, Key } from "lucide-react";
+import { Settings, MapPin, Plus, Edit, Trash2, Key, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import {
+  DriverFormFields,
+  emptyDriverForm,
+  type DriverFormValues,
+} from "@/components/drivers/DriverFormFields";
 
 interface User {
   id: string;
@@ -76,6 +81,18 @@ export default function SettingsPage() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [settings, setSettings] = useState<SystemSetting[]>([]);
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
+  const [addUserRole, setAddUserRole] = useState<string>("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPhone, setNewUserPhone] = useState("");
+  const [driverCode, setDriverCode] = useState("");
+  const [driverForm, setDriverForm] = useState<DriverFormValues>(emptyDriverForm);
+  const [driverUploading, setDriverUploading] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    email: string;
+    password: string;
+    role: string;
+  } | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isEditRoleOpen, setIsEditRoleOpen] = useState(false);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [loading, setLoading] = useState(false);
@@ -189,25 +206,67 @@ export default function SettingsPage() {
     ]);
   };
 
+  const resetAddUserForm = () => {
+    setAddUserRole("");
+    setNewUserEmail("");
+    setNewUserPhone("");
+    setDriverCode("");
+    setDriverForm(emptyDriverForm);
+    setDriverUploading(false);
+  };
+
+  const copyToClipboard = async (value: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(key);
+      toast.success("Copied to clipboard");
+      setTimeout(
+        () => setCopiedField((current) => (current === key ? null : current)),
+        1500,
+      );
+    } catch {
+      toast.error("Failed to copy");
+    }
+  };
+
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (loading) return; // Prevent double submission
 
+    if (!addUserRole) {
+      toast.error("Please select a role");
+      return;
+    }
+
+    if (addUserRole === "driver" && driverUploading) {
+      toast.error("Please wait for file uploads to finish");
+      return;
+    }
+
     setLoading(true);
 
-    const formData = new FormData(e.target as HTMLFormElement);
-
     try {
+      const payload =
+        addUserRole === "driver"
+          ? {
+              role: addUserRole,
+              email: driverForm.email_address,
+              phone_number: driverForm.cell_number ?? "",
+              driver_code: driverCode,
+              driver: driverForm,
+            }
+          : {
+              role: addUserRole,
+              email: newUserEmail,
+              phone_number: newUserPhone,
+              driver_code: "",
+            };
+
       const response = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: formData.get("email") as string,
-          role: formData.get("role") as string,
-          phone_number: formData.get("phone") as string,
-          driver_code: formData.get("driver_code") as string,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const result = await response.json();
@@ -216,8 +275,14 @@ export default function SettingsPage() {
         throw new Error(result.error);
       }
 
+      setCreatedCredentials(
+        result.credentials ?? {
+          email: payload.email,
+          password: addUserRole === "driver" ? `M${driverCode}` : newUserPhone,
+          role: addUserRole,
+        },
+      );
       toast.success("User created successfully");
-      setIsAddUserOpen(false);
       fetchKlavaUsers();
     } catch (error: any) {
       toast.error(error.message || "Failed to create user");
@@ -345,101 +410,263 @@ export default function SettingsPage() {
           <TabsContent value="users" className="space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-lg font-semibold">User Management</h3>
-              <Dialog open={isAddUserOpen} onOpenChange={setIsAddUserOpen}>
+              <Dialog
+                open={isAddUserOpen}
+                onOpenChange={(open) => {
+                  setIsAddUserOpen(open);
+                  if (!open) {
+                    setCreatedCredentials(null);
+                    resetAddUserForm();
+                  }
+                }}
+              >
                 <DialogTrigger asChild>
                   <Button>
                     <Plus className="h-4 w-4 mr-2" />
                     Add User
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-md">
+                <DialogContent
+                  className={
+                    addUserRole === "driver"
+                      ? "max-w-3xl max-h-[90vh] overflow-y-auto"
+                      : "max-w-md"
+                  }
+                >
                   <DialogHeader>
-                    <DialogTitle>Add New User</DialogTitle>
+                    <DialogTitle>
+                      {createdCredentials ? "User Created" : "Add New User"}
+                    </DialogTitle>
                     <DialogDescription>
-                      Create a new user account with appropriate role and
-                      permissions.
+                      {createdCredentials
+                        ? "Share these login details with the user before closing."
+                        : "Create a new user account with appropriate role and permissions."}
                     </DialogDescription>
                   </DialogHeader>
-                  <form onSubmit={handleAddUser} className="space-y-4">
-                    <div>
-                      <Label htmlFor="email">Email Address</Label>
-                      <Input id="email" name="email" type="email" required />
-                    </div>
-                    <div>
-                      <Label htmlFor="phone">Phone Number</Label>
-                      <Input id="phone" name="phone" required />
-                    </div>
-                    <div>
-                      <Label htmlFor="role">Role</Label>
-                      <Select
-                        name="role"
-                        required
-                        onValueChange={(value) => {
-                          const form = document.querySelector("form");
-                          const driverCodeField =
-                            form?.querySelector("#driver-code-field");
-                          if (driverCodeField instanceof HTMLElement) {
-                            driverCodeField.style.display =
-                              value === "driver" ? "block" : "none";
+
+                  {createdCredentials ? (
+                    <div className="space-y-4">
+                      <div className="rounded bg-green-50 p-3">
+                        <p className="text-sm text-green-800 font-medium">
+                          Account created successfully for{" "}
+                          <span className="font-semibold">
+                            {createdCredentials.role}
+                          </span>
+                          .
+                        </p>
+                      </div>
+
+                      <div>
+                        <Label>Email</Label>
+                        <div className="flex gap-2 mt-1">
+                          <Input
+                            readOnly
+                            value={createdCredentials.email}
+                            className="font-mono"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                              copyToClipboard(createdCredentials.email, "email")
+                            }
+                          >
+                            {copiedField === "email" ? (
+                              <Check className="h-4 w-4" />
+                            ) : (
+                              <Copy className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label>Password</Label>
+                        <div className="flex gap-2 mt-1">
+                          <Input
+                            readOnly
+                            value={createdCredentials.password}
+                            className="font-mono"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                              copyToClipboard(
+                                createdCredentials.password,
+                                "password"
+                              )
+                            }
+                          >
+                            {copiedField === "password" ? (
+                              <Check className="h-4 w-4" />
+                            ) : (
+                              <Copy className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2 pt-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="flex-1"
+                          onClick={() =>
+                            copyToClipboard(
+                              [
+                                `Email: ${createdCredentials.email}`,
+                                `Password: ${createdCredentials.password}`,
+                              ].join("\n"),
+                              "both"
+                            )
                           }
-                        }}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select a role" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="fleet manager">
-                            Fleet Manager
-                          </SelectItem>
-                          <SelectItem value="driver">Driver</SelectItem>
-                          <SelectItem value="admin">
-                            Administrator & Parts
-                          </SelectItem>
-                          <SelectItem value="CAll Centre">call centre</SelectItem>
-                          <SelectItem value="Technician">Technician</SelectItem>
-                          <SelectItem value="Supervisor">Supervisor</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div id="driver-code-field" style={{ display: "none" }}>
-                      <Label htmlFor="driver_code">Driver Code</Label>
-                      <Input
-                        id="driver_code"
-                        name="driver_code"
-                        placeholder="Enter driver code"
-                      />
-                    </div>
-                    <div className="bg-blue-50 p-3 rounded">
-                      <p className="text-sm text-blue-800">
-                        Company: Maysene (Auto-assigned)
-                      </p>
-                    </div>
-                    <Button type="submit" className="w-full" disabled={loading}>
-                      {loading && (
-                        <svg
-                          className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                          xmlns="http://www.w3.org/2000/svg"
-                          fill="none"
-                          viewBox="0 0 24 24"
                         >
-                          <circle
-                            className="opacity-25"
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="4"
-                          ></circle>
-                          <path
-                            className="opacity-75"
-                            fill="currentColor"
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                          ></path>
-                        </svg>
+                          {copiedField === "both" ? (
+                            <Check className="h-4 w-4 mr-2" />
+                          ) : (
+                            <Copy className="h-4 w-4 mr-2" />
+                          )}
+                          Copy both
+                        </Button>
+                        <Button
+                          type="button"
+                          className="flex-1"
+                          onClick={() => setIsAddUserOpen(false)}
+                        >
+                          Close
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleAddUser} className="space-y-4">
+                      <div>
+                        <Label htmlFor="role">Role</Label>
+                        <Select
+                          name="role"
+                          required
+                          value={addUserRole}
+                          onValueChange={setAddUserRole}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a role" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="fleet manager">
+                              Fleet Manager
+                            </SelectItem>
+                            <SelectItem value="driver">Driver</SelectItem>
+                            <SelectItem value="admin">
+                              Administrator & Parts
+                            </SelectItem>
+                            <SelectItem value="CAll Centre">call centre</SelectItem>
+                            <SelectItem value="Technician">Technician</SelectItem>
+                            <SelectItem value="Supervisor">Supervisor</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {addUserRole === "driver" ? (
+                        <>
+                          <div className="rounded-md border p-4">
+                            <DriverFormFields
+                              value={driverForm}
+                              onChange={(field, value) =>
+                                setDriverForm((prev) => ({
+                                  ...prev,
+                                  [field]: value,
+                                }))
+                              }
+                              disabled={loading}
+                              requireEmail
+                              onUploadingChange={setDriverUploading}
+                            />
+                          </div>
+
+                          <div>
+                            <Label htmlFor="driver_code">Driver Code *</Label>
+                            <Input
+                              id="driver_code"
+                              value={driverCode}
+                              onChange={(e) => setDriverCode(e.target.value)}
+                              placeholder="Enter driver code"
+                              required
+                              disabled={loading}
+                            />
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Initial password:{" "}
+                              <span className="font-mono">
+                                M{driverCode || "<driver code>"}
+                              </span>
+                            </p>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            <Label htmlFor="email">Email Address</Label>
+                            <Input
+                              id="email"
+                              type="email"
+                              value={newUserEmail}
+                              onChange={(e) => setNewUserEmail(e.target.value)}
+                              required
+                              disabled={loading}
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor="phone">Phone Number</Label>
+                            <Input
+                              id="phone"
+                              value={newUserPhone}
+                              onChange={(e) => setNewUserPhone(e.target.value)}
+                              required
+                              disabled={loading}
+                            />
+                          </div>
+                        </>
                       )}
-                      {loading ? "Creating..." : "Create User"}
-                    </Button>
-                  </form>
+
+                      <div className="bg-blue-50 p-3 rounded">
+                        <p className="text-sm text-blue-800">
+                          Company: Maysene (Auto-assigned)
+                        </p>
+                      </div>
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={loading || driverUploading}
+                      >
+                        {loading && (
+                          <svg
+                            className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              className="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                            ></circle>
+                            <path
+                              className="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                            ></path>
+                          </svg>
+                        )}
+                        {loading
+                          ? "Creating..."
+                          : addUserRole === "driver"
+                            ? "Create Driver User"
+                            : "Create User"}
+                      </Button>
+                    </form>
+                  )}
                 </DialogContent>
               </Dialog>
             </div>

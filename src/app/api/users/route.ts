@@ -13,14 +13,38 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { email, role, phone_number, driver_code } = body;
+    const { email: bodyEmail, role, phone_number, driver_code, driver } = body;
 
-    if (!email || !role || !phone_number) {
+    const driverEmail =
+      role === 'driver' && typeof driver?.email_address === 'string'
+        ? driver.email_address.trim()
+        : '';
+    const email = driverEmail || bodyEmail;
+
+    if (!email || !role) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    if (role === 'driver' && !driver_code) {
-      return NextResponse.json({ error: 'Driver code is required for driver role' }, { status: 400 });
+    if (role !== 'driver' && !phone_number) {
+      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+
+    if (role === 'driver') {
+      if (!driver_code) {
+        return NextResponse.json({ error: 'Driver code is required for driver role' }, { status: 400 });
+      }
+
+      if (driver) {
+        const missingDriverFields = ['first_name', 'surname', 'id_or_passport_number']
+          .filter((field) => !String(driver[field] ?? '').trim());
+
+        if (missingDriverFields.length > 0) {
+          return NextResponse.json(
+            { error: `Missing driver fields: ${missingDriverFields.join(', ')}` },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     // Use service role key to create user without session
@@ -102,54 +126,86 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    // If driver role, check and insert into drivers table
+    // If driver role, insert/update the drivers table with the full form data.
+    // drivers.user_id references auth.users(id), so this must run after auth creation.
+    let driverRecord: { id: number } | null = null;
     if (role === 'driver') {
       const { data: existingDriver } = await adminSupabase
         .from('drivers')
         .select('id')
         .eq('email_address', email)
-        .single();
+        .maybeSingle();
 
-      if (!existingDriver) {
-        const { error: driverError } = await adminSupabase
-          .from('drivers')
-          .insert({ 
+      const driverPayload: Record<string, unknown> = driver
+        ? {
+            first_name: String(driver.first_name ?? '').trim() || null,
+            surname: String(driver.surname ?? '').trim() || null,
+            id_or_passport_number: driver.id_or_passport_number || null,
+            id_or_passport_document: driver.id_or_passport_document || null,
+            email_address: email,
+            cell_number: driver.cell_number || null,
+            sa_issued: !!driver.sa_issued,
+            work_permit_upload: driver.work_permit_upload || null,
+            license_number: driver.license_number || null,
+            license_expiry_date: driver.license_expiry_date || null,
+            license_code: driver.license_code || null,
+            driver_restriction_code: driver.driver_restriction_code || null,
+            vehicle_restriction_code: driver.vehicle_restriction_code || null,
+            front_of_driver_pic: driver.front_of_driver_pic || null,
+            rear_of_driver_pic: driver.rear_of_driver_pic || null,
+            professional_driving_permit: !!driver.professional_driving_permit,
+            pdp_expiry_date: driver.pdp_expiry_date || null,
+            user_id: authData.user?.id,
+            driver_code: encrypt(driver_code),
+            created_by: user.id,
+          }
+        : {
+            // Backwards-compatible placeholder for callers without a driver form
             user_id: authData.user?.id,
             first_name: email,
             email_address: email,
-            cell_number: phone_number,
-            driver_code: encrypt(driver_code)
-          });
+            cell_number: phone_number || null,
+            driver_code: encrypt(driver_code),
+          };
+
+      if (!existingDriver) {
+        const { data: insertedDriver, error: driverError } = await adminSupabase
+          .from('drivers')
+          .insert(driverPayload)
+          .select('id')
+          .single();
 
         if (driverError) {
           console.error('Drivers table error:', driverError);
           return NextResponse.json({ error: driverError.message }, { status: 400 });
         }
+        driverRecord = insertedDriver;
       } else {
-        const { error: driverUpdateError } = await adminSupabase
+        const { data: updatedDriver, error: driverUpdateError } = await adminSupabase
           .from('drivers')
-          .update({ 
-            user_id: authData.user?.id, 
-            first_name: email,
-            cell_number: phone_number,
-            driver_code: encrypt(driver_code)
-          })
-          .eq('email_address', email);
+          .update({ ...driverPayload, deleted: false })
+          .eq('id', existingDriver.id)
+          .select('id')
+          .single();
 
         if (driverUpdateError) {
           console.error('Drivers table update error:', driverUpdateError);
+          return NextResponse.json({ error: driverUpdateError.message }, { status: 400 });
         }
+        driverRecord = updatedDriver;
       }
     }
 
-    // Send credentials via email and SMS
-    notificationapi.init(process.env.NOTIFICATIONAPI_CLIENT_ID!, process.env.NOTIFICATIONAPI_CLIENT_SECRET!);
-    
-    const formattedPhone = phone_number.startsWith('0') 
-      ? '+27' + phone_number.slice(1) 
-      : phone_number.startsWith('+') 
-      ? phone_number 
-      : '+27' + phone_number;
+    // Send credentials via email and SMS (best-effort — never fail account creation)
+    const phone = typeof phone_number === 'string' ? phone_number.trim() : '';
+
+    const formattedPhone = phone
+      ? phone.startsWith('0')
+        ? '+27' + phone.slice(1)
+        : phone.startsWith('+')
+          ? phone
+          : '+27' + phone
+      : '';
 
     const emailHtml = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #dbeafe 0%, #e0e7ff 50%, #fce7f3 100%); padding: 40px 20px;">
@@ -179,22 +235,37 @@ export async function POST(request: NextRequest) {
       </div>
     `;
 
-    await notificationapi.send({
-      notificationId: 'user_created',
-      user: { id: authData.user?.id, email, number: formattedPhone },
-      mergeTags: { email, password: driverPassword, role },
-      email: {
-        subject: 'Welcome to Maysene - Your Account Details',
-        html: emailHtml,
-        senderName: 'Maysene Logistics',
-        senderEmail: process.env.EMAIL_FROM!
-      },
-      sms: {
-        message: `Welcome to Maysene! Login: ${email} Password: ${driverPassword}`
-      }
-    });
+    try {
+      notificationapi.init(process.env.NOTIFICATIONAPI_CLIENT_ID!, process.env.NOTIFICATIONAPI_CLIENT_SECRET!);
 
-    return NextResponse.json({ success: true });
+      await notificationapi.send({
+        notificationId: 'user_created',
+        user: { id: authData.user?.id, email, number: formattedPhone },
+        mergeTags: { email, password: driverPassword, role },
+        email: {
+          subject: 'Welcome to Maysene - Your Account Details',
+          html: emailHtml,
+          senderName: 'Maysene Logistics',
+          senderEmail: process.env.EMAIL_FROM!
+        },
+        ...(formattedPhone
+          ? {
+              sms: {
+                message: `Welcome to Maysene! Login: ${email} Password: ${driverPassword}`
+              }
+            }
+          : {})
+      });
+    } catch (notificationError) {
+      console.error('Failed to send user credentials notification:', notificationError);
+    }
+
+    return NextResponse.json({
+      success: true,
+      user: { id: authData.user?.id, email },
+      driver: driverRecord ? { id: driverRecord.id } : null,
+      credentials: { email, password: driverPassword, role },
+    });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
