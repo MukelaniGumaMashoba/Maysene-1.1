@@ -986,6 +986,19 @@ const updateDriverAvailability = async (driverId: string | number, availability:
   return data;
 }
 
+const updateVehicleAvailability = async (vehicleId: string | number, availability: boolean) => {
+  const supabase = createClient() as any;
+  const { data, error } = await supabase
+    .from('vehiclesc')
+    .update({
+      vehicle_available: availability,
+      vehicle_not_available_reason: availability ? '--' : 'Manual',
+    })
+    .eq('id', vehicleId);
+  if (error) throw error;
+  return data;
+}
+
 export default function Dashboard() {
   const { isLoaded } = useJsApiLoader({
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_TOKEN || '',
@@ -1487,7 +1500,19 @@ export default function Dashboard() {
                               </span>
                             </TableCell>
                             <TableCell>
-                              <Button variant="outline" size="sm" onClick={() => updateDriverAvailability(vehicle.id, !vehicle.vehicle_available)}>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={async () => {
+                                  try {
+                                    await updateVehicleAvailability(vehicle.id, vehicle.vehicle_available === false);
+                                    setAvailabilityRefresh((n) => n + 1);
+                                  } catch (err) {
+                                    console.error('Failed to update vehicle availability:', err);
+                                    alert('Failed to update vehicle availability');
+                                  }
+                                }}
+                              >
                                 {vehicle.vehicle_available !== false ? "Make Unavailable" : "Make Available"}
                               </Button>
                             </TableCell>

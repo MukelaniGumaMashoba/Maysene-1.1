@@ -93,6 +93,7 @@ interface Job {
   actualCost?: number;
   clientType: "internal" | "external";
   clientName?: string;
+  client_name?: string;
   approvalRequired: boolean;
   approvedBy?: string;
   approvedAt?: string;
@@ -173,6 +174,9 @@ export default function FleetJobsPage() {
     null,
   );
   const [isTechDialogOpen, setIsTechDialogOpen] = useState(false);
+
+  const [workshopAllJobs, setWorkshopAllJobs] = useState<any[]>([]);
+  const [workshopAllJobsLoading, setWorkshopAllJobsLoading] = useState(false);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -324,8 +328,46 @@ export default function FleetJobsPage() {
     }
   }, [selectedJobForTech]);
 
-  // Fetch workshop jobs (new workflow system)
+  // Fetch fleet jobs with driver + vehicle details
   const getJobs = async () => {
+    const { data: jobsData, error } = await supabase
+      .from("job_assignments")
+      .select(
+        `
+          *,
+          drivers (*),
+          vehiclesc (*),
+          technicians:technician_id(*)
+        `,
+      )
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error(error);
+      return;
+    }
+
+    const all = (jobsData || []) as unknown as Job[];
+    setAllJobs(all);
+
+    // Active jobs for the List tab (exclude completed, cancelled, and rejected)
+    const active = all.filter((j) => {
+      const statusLower = j.status?.toLowerCase?.() ?? "";
+      const isCompleted = statusLower === "completed";
+      const isCancelled = statusLower === "cancelled";
+      const isRejected = j.created === 1;
+
+      return !isCompleted && !isCancelled && !isRejected;
+    });
+    setJobs(active);
+    setFilteredJobs(active);
+
+    const completedJobs = all.filter((j) => j.status === "completed");
+    setCompleted(completedJobs);
+  };
+
+  // Fetch workshop jobs (new workflow system)
+  const getWorkshopJobs = async () => {
     const { data: workshopJobsData, error } = await supabase
       .from("workshop_job")
       .select("*")
@@ -350,8 +392,8 @@ export default function FleetJobsPage() {
       return true;
     });
 
-    setJobs(officeJobs as any);
-    setFilteredJobs(officeJobs as any);
+    setWorkshopAllJobs(officeJobs as any);
+    setWorkshopAllJobsLoading(false);
   };
 
   // Fetch technicians from Supabase
@@ -450,6 +492,18 @@ export default function FleetJobsPage() {
       )
       .subscribe();
 
+    const workshopJobs = supabase
+      .channel("public:workshop_job")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "workshop_job" },
+        (payload) => {
+          console.log("Change received in workshop_job:", payload);
+          getWorkshopJobs();
+        },
+      )
+      .subscribe();
+
     const getCookie = (name: string) => {
       const value = `; ${document.cookie}`;
       const parts = value.split(`; ${name}=`);
@@ -461,10 +515,12 @@ export default function FleetJobsPage() {
 
     getJobs();
     fetchWorkshopJobs();
+    getWorkshopJobs();
 
     return () => {
       jobAssignments.unsubscribe();
       assignements.unsubscribe();
+      workshopJobs.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -530,7 +586,7 @@ export default function FleetJobsPage() {
     }
 
     setFilteredJobs(filtered);
-  }, [jobs, searchTerm, statusFilter, priorityFilter]);
+  }, [jobs, searchTerm, statusFilter, priorityFilter, serviceFilter]);
 
   const handleRefreshClick = () => {
     getJobs();
@@ -624,6 +680,14 @@ export default function FleetJobsPage() {
                 <SelectItem value="job_completed">Job Completed</SelectItem>
                 <SelectItem value="quality_check_done">Quality Check Done</SelectItem>
                 <SelectItem value="job_cancelled">Cancelled</SelectItem>
+                <SelectItem value="Breakdown Request">Breakdown Request</SelectItem>
+                <SelectItem value="Approved">Approved</SelectItem>
+                <SelectItem value="assigned">Assigned</SelectItem>
+                <SelectItem value="inprogress">In Progress</SelectItem>
+                <SelectItem value="Technician on site">Technician On Site</SelectItem>
+                <SelectItem value="Technician accepted">Technician accepted</SelectItem>
+                <SelectItem value="awaiting-approval">Awaiting Approval</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
             <Select value={serviceFilter} onValueChange={setServiceFilter}>
@@ -653,6 +717,7 @@ export default function FleetJobsPage() {
         <Tabs defaultValue="list" className="space-y-4">
           <TabsList>
             <TabsTrigger value="list">Job List</TabsTrigger>
+            <TabsTrigger value="workshop-jobs-all">All Workshop Jobs</TabsTrigger>
             <TabsTrigger value="pending-approval">Pending Fleet Approval</TabsTrigger>
             <TabsTrigger value="workshop-jobs" onClick={fetchWorkshopJobs}>Workshop Jobs</TabsTrigger>
             <TabsTrigger value="stock-levels" onClick={fetchStockLevels}>Stock Levels</TabsTrigger>
@@ -937,9 +1002,9 @@ export default function FleetJobsPage() {
                             <p className="text-sm">
                               <strong>Phone:</strong> {job.drivers.cell_number}
                             </p>
-                            {job.clientName && (
+                            {(job.clientName || job.client_name) && (
                               <p className="text-sm">
-                                <strong>Client:</strong> {job.clientName}
+                                <strong>Client:</strong> {job.clientName || job.client_name}
                               </p>
                             )}
                           </div>
@@ -949,6 +1014,7 @@ export default function FleetJobsPage() {
                               <User className="h-4 w-4" />
                               Driver Information
                             </h4>
+                            <p className="text-sm text-muted-foreground">No driver linked</p>
                           </div>
                         )}
                         {job.vehiclesc ? (
@@ -977,6 +1043,7 @@ export default function FleetJobsPage() {
                               <Truck className="h-4 w-4" />
                               Vehicle Details
                             </h4>
+                            <p className="text-sm text-muted-foreground">No vehicle linked</p>
                           </div>
                         )}
 
@@ -1133,6 +1200,387 @@ export default function FleetJobsPage() {
                             </div>
                           </div>
                         )}
+
+                      <div className="flex justify-between items-center">
+                        <div className="flex gap-2">
+                          <Link href={`/jobsFleet/${job.id}`}>
+                            <Button variant="outline" size="sm">
+                              <Eye className="h-4 w-4 mr-2" />
+                              View Details
+                            </Button>
+                          </Link>
+                        </div>
+
+                        {/* using created field with number 1 or 0 whereby 0 is job appoved but when 1 rejected */}
+
+                        {job.status === "Approved" && (
+                          <div className="flex gap-2">
+                            <AllocateSubcontractorDialog
+                              jobId={job.id}
+                              jobDescription={job.description}
+                            />
+                            <SendToWorkshopDialog
+                              jobId={job.id}
+                              jobDescription={job.description}
+                              vehicleReg={job.vehiclesc?.registration_number || ''}
+                              clientName={job.drivers ? `${job.drivers.first_name} ${job.drivers.surname}` : ''}
+                              location={job.location}
+                              jobType={job.service}
+                              priority={job.priority}
+                              inspectionId={(() => {
+                                try {
+                                  const parsed = JSON.parse(job.notes || '{}');
+                                  return parsed.inspection_id;
+                                } catch {
+                                  return undefined;
+                                }
+                              })()}
+                              onSuccess={getJobs}
+                            />
+                          </div>
+                        )}
+
+                        {(job.status === "assigned" ||
+                          job.status === "Assigned" ||
+                          job.status === "Approved") && (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleChangeDetails(job)}
+                          >
+                            <XCircle className="h-4 w-4 mr-2" />
+                            Close Job
+                          </Button>
+                        )}
+
+                        {/* {job.status === "Breakdown Request" && (
+                          <div className="flex gap-2">
+                            <Button
+                              onClick={() =>
+                                handleCreatedRequired(
+                                  job.id,
+                                  "Approved",
+                                  "Job approved by fleet manager",
+                                  0,
+                                )
+                              }
+                              className="bg-green-600 hover:bg-green-700"
+                              size="sm"
+                            >
+                              <CheckCircle className="h-4 w-4 mr-2" />
+                              Approve
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              onClick={() =>
+                                handleCreatedRequired(
+                                  job.id,
+                                  "Cancelled",
+                                  "Job rejected by fleet manager",
+                                  1,
+                                )
+                              }
+                              size="sm"
+                            >
+                              <XCircle className="h-4 w-4 mr-2" />
+                              Reject
+                            </Button>
+                          </div>
+                        )}
+
+                        {job.status === "awaiting-approval" &&
+                          canApproveJobs && (
+                            <div className="flex gap-2">
+                              <Button
+                                onClick={() =>
+                                  handleUpdateJobStatus(
+                                    job.id,
+                                    "approved",
+                                    "Job approved by fleet manager",
+                                  )
+                                }
+                                className="bg-green-600 hover:bg-green-700"
+                                size="sm"
+                              >
+                                <CheckCircle className="h-4 w-4 mr-2" />
+                                Approve
+                              </Button>
+                              <Button
+                                variant="destructive"
+                                onClick={() =>
+                                  handleUpdateJobStatus(
+                                    job.id,
+                                    "cancelled",
+                                    "Job rejected by fleet manager",
+                                  )
+                                }
+                                size="sm"
+                              >
+                                <XCircle className="h-4 w-4 mr-2" />
+                                Reject
+                              </Button>
+                            </div>
+                          )} */}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              ) : (
+                <div className="flex justify-center items-center h-full">
+                  <p className="text-gray-500">No jobs found</p>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="workshop-jobs-all" className="space-y-4">
+            <div className="grid gap-4">
+              {workshopAllJobs.length > 0 ? (
+                workshopAllJobs.map((job) => (
+                  <Card
+                    key={job.id}
+                    className="hover:shadow-md transition-shadow"
+                  >
+                    <CardHeader className="pb-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2">
+                            <FileText className="h-5 w-5 text-blue-500" />
+                            <CardTitle className="text-lg">
+                              {job.job_id} :{" "}
+                            </CardTitle>
+                          </div>
+                          <Badge className={getPriorityColor(job.priority)}>
+                            {job.priority} : {job.service} : {job.job_type}
+                          </Badge>
+                          <Badge className={getStatusColor(job.status)}>
+                            {job.status}
+                          </Badge>
+                          {job.service === "inspection-fault" && (
+                            <Badge variant="outline" className="text-xs border-blue-300 text-blue-700">
+                              From Inspection
+                            </Badge>
+                          )}
+                          {job.clientType === "external" && (
+                            <Badge variant="outline">External</Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-gray-500" />
+                          <span className="text-sm text-gray-500">
+                            {/* {new Date(job.created_at).toLocaleDateString()}{" "} */}
+                            {/* {new Date(job.created_at).toLocaleTimeString()} */}
+                            {getDays(job.created_at)} days ago
+                          </span>
+                        </div>
+                      </div>
+                      <CardDescription className="text-base font-medium">
+                        {job.description}
+                      </CardDescription>
+                    </CardHeader>
+
+                    <CardContent>
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                        {job.drivers ? (
+                          <div>
+                            <h4 className="font-semibold mb-2 flex items-center gap-2">
+                              <User className="h-4 w-4" />
+                              Driver Information
+                            </h4>
+                            <p className="text-sm">
+                              <strong>Name:</strong> {job.client_name}
+                            </p>
+                            <p className="text-sm">
+                              <strong>Phone:</strong> {job.client_phone}
+                            </p>
+                            {job.client_name && (
+                              <p className="text-sm">
+                                <strong>Client:</strong> {job.client_name}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <div>
+                            <h4 className="font-semibold mb-2 flex items-center gap-2">
+                              <User className="h-4 w-4" />
+                              Driver Information
+                            </h4>
+                          </div>
+                        )}
+                        {job.vehiclesc ? (
+                          <div>
+                            <h4 className="font-semibold mb-2 flex items-center gap-2">
+                              <Truck className="h-4 w-4" />
+                              Vehicle Details
+                            </h4>
+                            <p className="text-sm">
+                              <strong>Reg:</strong>{" "}
+                              {job.registration_no ||
+                                "No vehicle allocated"}
+                            </p>
+                          </div>
+                        ) : (
+                          <div>
+                            <h4 className="font-semibold mb-2 flex items-center gap-2">
+                              <Truck className="h-4 w-4" />
+                              Vehicle Details
+                            </h4>
+                          </div>
+                        )}
+
+                        <div>
+                          <h4 className="font-semibold mb-2 flex items-center gap-2">
+                            <MapPin className="h-4 w-4" />
+                            Location
+                          </h4>
+                          <p className="text-sm text-gray-600">
+                            {job.location}
+                          </p>
+                          {job.technicians ? (
+                            <>
+                              <p className="text-sm">
+                                <strong>Tech:</strong> {job.technicians?.name}
+                              </p>
+                              <p className="text-sm">
+                                <strong>Phone:</strong> {job.technicians?.phone}
+                              </p>
+                            </>
+                          ) : (
+                            job.technician_id && (
+                              <p className="text-sm">
+                                <strong>Tech ID:</strong> {job.technician_id}
+                              </p>
+                            )
+                          )}
+                        </div>
+                        <div>
+                          <h4 className="font-semibold mb-2 flex items-center gap-2">
+                            <Clock className="h-4 w-4 text-gray-500" />
+                            Time
+                          </h4>
+                          <p className="text-sm">
+                            <strong>Arrival Est. Time:</strong>{" "}
+                            {job.eta || "TBC"}
+                          </p>
+
+                          <p className="text-sm">
+                            <strong>Job Created Time: </strong>
+                            {new Date(job.created_at).toLocaleDateString()}{" "}
+                            {new Date(job.created_at).toLocaleTimeString()}
+                          </p>
+                          <p className="text-sm">
+                            <strong>Time Completed:</strong>{" "}
+                            {job.completed_at || "TBC"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mb-4">
+                        <p className="text-sm text-gray-600">
+                          {job.description}
+                        </p>
+                      </div>
+                      {job.notes && job.notes.length > 0 && (
+                        <div className="bg-gray-100 p-3 rounded-md flex items-center gap-2 mb-4">
+                          <MessageSquare className="h-5 w-5" />
+                          <span>
+                            {job.notes.length === 1
+                              ? "1 new note available"
+                              : `+new notes available`}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* {job.attachments && job.attachments.length > 0 && (
+                        <div className="mb-4">
+                          <h4 className="font-semibold mb-2 flex items-center gap-2">
+                            <FileImage className="h-4 w-4" />
+                            Attachments
+                          </h4>
+                          <div className="flex gap-2 flex-wrap">
+                            {job.attachments.map((attachment, index) => {
+                              const { data } = supabase.storage
+                                .from("images")
+                                .getPublicUrl(attachment);
+                              const url = data?.publicUrl;
+                              const attachments =
+                                job.attachments as unknown as string[];
+                              console.log(url);
+                              return (
+                                <div
+                                  key={index}
+                                  className="flex flex-col items-center gap-1"
+                                >
+                                  {url && (
+                                    <img
+                                      src={url}
+                                      alt={`Attachment ${index}`}
+                                      className="h-20 w-20 object-cover rounded"
+                                    />
+                                  )}
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    <Button
+                                      variant="outline"
+                                      size="icon"
+                                      className="flex flex-row gap-2 w-fit p-2"
+                                    >
+                                      <Eye className="h-4 w-4" />
+                                      <span>View Image</span>
+                                    </Button>
+                                  </a>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )} */}
+
+                      {/* {job.attachments &&
+                        Array.isArray(job.attachments) &&
+                        job.attachments.length > 0 && (
+                          <div className="mb-4">
+                            <h4 className="font-semibold mb-2 flex items-center gap-2">
+                              <FileImage className="h-4 w-4" />
+                              Result Images
+                            </h4>
+                            <div className="flex gap-2 flex-wrap">
+                              {job.attachments.map((imagePath, index) => (
+                                <div
+                                  key={index}
+                                  className="flex flex-col items-center gap-2"
+                                >
+                                  {imagePath.startsWith("file:///") ? (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-xs text-red-500"
+                                    >
+                                      Local image — not viewable in browser
+                                    </Badge>
+                                  ) : (
+                                    <img
+                                      src={imagePath}
+                                      alt={`Result ${index}`}
+                                      className="h-20 w-20 object-cover rounded border"
+                                    />
+                                  )}
+                                  <a
+                                    href={imagePath}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    <Button variant="outline" size="icon">
+                                      <Download className="h-4 w-4" />
+                                    </Button>
+                                  </a>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )} */}
 
                       <div className="flex justify-between items-center">
                         <div className="flex gap-2">

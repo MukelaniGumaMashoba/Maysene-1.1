@@ -67,9 +67,12 @@ interface Job {
     assignedTechnician?: string
     technicianPhone?: string
     estimatedCost?: number;
+    estimated_cost?: number;
     actualCost?: number;
+    actual_cost?: number;
     clientType: "internal" | "external";
     clientName?: string;
+    client_name?: string;
     approvalRequired: boolean;
     approvedBy?: string;
     approvedAt?: string;
@@ -97,7 +100,7 @@ export default function FleetJobDetailPage() {
             try {
                 const { data: jobData, error } = await supabase
                     .from('job_assignments')
-                    .select('*, drivers(*), vehiclesc(*), technicians(*)')
+                    .select('*, drivers(*), vehiclesc(*), technicians:technician_id(*)')
                     .eq('id', Number(params.id))
                     .single()
 
@@ -208,6 +211,7 @@ export default function FleetJobDetailPage() {
             const { error } = await supabase
                 .from('job_assignments')
                 .update({
+                    status: newStatus,
                     updated_at: new Date().toISOString()
                 })
                 .eq('id', job.id)
@@ -286,7 +290,7 @@ export default function FleetJobDetailPage() {
                 <div className="space-y-4">
                     <div className="flex items-center justify-between">
                         <div>
-                            <h2 className="text-3xl font-bold tracking-tight">{job.title}</h2>
+                            <h2 className="text-3xl font-bold tracking-tight">{job.title || job.job_id || "Job Details"}</h2>
                             <p className="text-muted-foreground mt-1">{job.description}</p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -330,11 +334,14 @@ export default function FleetJobDetailPage() {
 
                                         </div>
                                     </div>
-                                    {job.clientName && (
+                                    {(job.clientName || job.client_name) && (
                                         <div>
                                             <Label className="text-sm font-medium">Client</Label>
-                                            <p className="text-sm">{job.clientName}</p>
+                                            <p className="text-sm">{job.clientName || job.client_name}</p>
                                         </div>
+                                    )}
+                                    {!job.drivers && (
+                                        <p className="text-sm text-muted-foreground">No driver linked to this job</p>
                                     )}
                                 </CardContent>
                             </Card>
@@ -350,12 +357,14 @@ export default function FleetJobDetailPage() {
                                 <CardContent className="space-y-3">
                                     <div>
                                         <Label className="text-sm font-medium">Registration</Label>
-                                        <p className="text-sm font-mono">{job.vehiclesc?.registration_number}</p>
+                                        <p className="text-sm font-mono">{job.vehiclesc?.registration_number || "No vehicle linked"}</p>
                                     </div>
                                     <div>
                                         <Label className="text-sm font-medium">Make & Model</Label>
                                         <p className="text-sm">
-                                            {job.vehiclesc?.make} {job.vehiclesc?.model}
+                                            {job.vehiclesc
+                                              ? `${job.vehiclesc.make || ""} ${job.vehiclesc.model || ""}`.trim() || "—"
+                                              : "No vehicle linked"}
                                         </p>
                                     </div>
                                 </CardContent>
@@ -407,16 +416,16 @@ export default function FleetJobDetailPage() {
                                     <div>
                                         <p>Est. Time: {job.eta || "TBC"}</p>
                                     </div>
-                                    {job.estimatedCost && (
+                                    {(job.estimatedCost ?? job.estimated_cost) != null && (
                                         <div>
                                             <Label className="text-sm font-medium">Estimated Cost</Label>
-                                            <p className="text-sm">R {job.estimatedCost.toFixed(2)}</p>
+                                            <p className="text-sm">R {Number(job.estimatedCost ?? job.estimated_cost).toFixed(2)}</p>
                                         </div>
                                     )}
-                                    {job.actualCost && (
+                                    {(job.actualCost ?? job.actual_cost) != null && (
                                         <div>
                                             <Label className="text-sm font-medium">Actual Cost</Label>
-                                            <p className="text-sm">R {job.actualCost.toFixed(2)}</p>
+                                            <p className="text-sm">R {Number(job.actualCost ?? job.actual_cost).toFixed(2)}</p>
                                         </div>
                                     )}
                                 </CardContent>
