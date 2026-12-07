@@ -1381,17 +1381,17 @@ export default function FleetJobsPage() {
 
                     <CardContent>
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-                        {job.drivers ? (
+                        {job.client_name ? (
                           <div>
                             <h4 className="font-semibold mb-2 flex items-center gap-2">
                               <User className="h-4 w-4" />
                               Driver Information
                             </h4>
                             <p className="text-sm">
-                              <strong>Name:</strong> {job.client_name}
+                              <strong>Name:</strong> {job.client_name} {job.client_surname || ''}
                             </p>
                             <p className="text-sm">
-                              <strong>Phone:</strong> {job.client_phone}
+                              <strong>Phone:</strong> {job.client_cell_number}
                             </p>
                             {job.client_name && (
                               <p className="text-sm">
@@ -1403,11 +1403,11 @@ export default function FleetJobsPage() {
                           <div>
                             <h4 className="font-semibold mb-2 flex items-center gap-2">
                               <User className="h-4 w-4" />
-                              Driver Information
+                              Information
                             </h4>
                           </div>
                         )}
-                        {job.vehiclesc ? (
+                        {job.registration_no ? (
                           <div>
                             <h4 className="font-semibold mb-2 flex items-center gap-2">
                               <Truck className="h-4 w-4" />
@@ -1415,8 +1415,10 @@ export default function FleetJobsPage() {
                             </h4>
                             <p className="text-sm">
                               <strong>Reg:</strong>{" "}
-                              {job.registration_no ||
-                                "No vehicle allocated"}
+                              {job.registration_no}
+                            </p>
+                            <p className="text-sm">
+                              <strong>Fleet Number:</strong> {job.fleet_number}
                             </p>
                           </div>
                         ) : (
@@ -1436,21 +1438,16 @@ export default function FleetJobsPage() {
                           <p className="text-sm text-gray-600">
                             {job.location}
                           </p>
-                          {job.technicians ? (
+                          {job.assigned_mechanic_id ? (
                             <>
                               <p className="text-sm">
-                                <strong>Tech:</strong> {job.technicians?.name}
-                              </p>
-                              <p className="text-sm">
-                                <strong>Phone:</strong> {job.technicians?.phone}
+                                <strong>Tech:</strong> {job.assigned_mechanic_id || 'Not assigned'}
                               </p>
                             </>
                           ) : (
-                            job.technician_id && (
-                              <p className="text-sm">
-                                <strong>Tech ID:</strong> {job.technician_id}
-                              </p>
-                            )
+                            <p className="text-sm text-gray-600">
+                              <strong>Tech ID:</strong> {job.assigned_mechanic_id || 'Not assigned'} 
+                            </p>
                           )}
                         </div>
                         <div>
@@ -1460,7 +1457,7 @@ export default function FleetJobsPage() {
                           </h4>
                           <p className="text-sm">
                             <strong>Arrival Est. Time:</strong>{" "}
-                            {job.eta || "TBC"}
+                            {job.eta || "Not assigned"}
                           </p>
 
                           <p className="text-sm">
@@ -1470,7 +1467,7 @@ export default function FleetJobsPage() {
                           </p>
                           <p className="text-sm">
                             <strong>Time Completed:</strong>{" "}
-                            {job.completed_at || "TBC"}
+                            {job.completed_at || "Not assigned"}
                           </p>
                         </div>
                       </div>
