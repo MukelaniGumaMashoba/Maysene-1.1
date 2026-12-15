@@ -40,6 +40,19 @@ The first migration enables coverage for a curated list of tables and skips any
 table that does not exist in the target database, so it is safe across
 environments with schema drift.
 
+## Scope
+
+`audit_entity_registry.in_scope` controls which tables are visible in the
+activity viewer and readable through RLS. The following shared / other-system
+tables are excluded from scope completely (triggers dropped, hidden from
+`/activity`, existing events retained only for hash-chain integrity):
+
+- `client_quotes`, `invoices`, `payments`, `stock_payments`, `vehicles`
+- `cost_centers`, `technicians`, `inventory_categories`
+
+Maysene equivalents remain covered (`vehiclesc`, `technicians_maysene`,
+`categories`, `breakdown_cost_centers`).
+
 ## Enable / disable a table
 
 ```sql

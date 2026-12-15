@@ -71,7 +71,6 @@ const MODULES = [
   "fleet",
   "workshop",
   "inventory",
-  "finance",
   "users",
   "auth",
   "system",
@@ -193,6 +192,7 @@ export default function ActivityPage() {
       .from("audit_entity_registry")
       .select("table_name,entity_label_singular,module")
       .eq("enabled", true)
+      .eq("in_scope", true)
       .order("module", { ascending: true })
       .order("entity_label_singular", { ascending: true });
 

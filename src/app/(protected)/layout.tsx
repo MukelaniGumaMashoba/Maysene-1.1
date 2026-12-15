@@ -38,7 +38,7 @@ interface ProtectedLayoutProps {
 const roleNavigation = {
   "fleet manager": [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
-    // { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
     { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Load Plan", href: "/load-plan", Icon: <Route /> },
     { name: "Jobs", href: "/jobsFleet", Icon: <Briefcase /> },
@@ -68,7 +68,7 @@ const roleNavigation = {
   ],
   "fleet_manager": [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
-    // { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
     { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Load Plan", href: "/load-plan", Icon: <Route /> },
     { name: "Jobs", href: "/jobsFleet", Icon: <Briefcase /> },
@@ -98,7 +98,7 @@ const roleNavigation = {
   ],
   office: [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
-    // { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
     { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Jobs", href: "/jobsFleet", Icon: <Briefcase /> },
     { name: "Workshop Jobs", href: "/workshop/jobWorkShop", Icon: <Wrench /> },
@@ -127,7 +127,7 @@ const roleNavigation = {
   admin: [
     // Workshop subsection
     { name: "Dashboard", href: "/workshop/dashboard", Icon: <ChartBar /> },
-    // { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
     { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Jobs", href: "/workshop/jobs", Icon: <Briefcase /> },
     { name: "Workshop", href: "/workshop/callcenter", Icon: <Store /> },
