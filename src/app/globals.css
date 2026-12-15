@@ -68,6 +68,21 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
+
+  /* Reporting palette (light) */
+  --report-blue: #2563eb;
+  --report-blue-dark: #1d4ed8;
+  --report-blue-light: #60a5fa;
+  --report-blue-soft: #eff6ff;
+  --report-completed: #16a34a;
+  --report-accepted-only: #60a5fa;
+  --report-outstanding: #d97706;
+  --report-delayed: #92400e;
+  --report-on-time: #16a34a;
+  --report-no-plan: #94a3b8;
+  --report-in-progress: #d97706;
+  --report-grid: #e2e8f0;
+  --report-axis: #94a3b8;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);

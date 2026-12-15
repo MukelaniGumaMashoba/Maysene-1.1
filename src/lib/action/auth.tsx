@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { logAccessEvent, readRequestContext } from "@/lib/audit/log-access";
 
 export async function login(formData: FormData) {
   const supabase = await createClient();
@@ -13,10 +15,22 @@ export async function login(formData: FormData) {
     password: formData.get("password") as string,
   };
 
+  const requestHeaders = await headers();
+  const { ip, userAgent } = readRequestContext(requestHeaders);
+
   const { error, data: resData } = await supabase.auth.signInWithPassword(data);
 
   if (error) {
     console.log(error);
+    after(() =>
+      logAccessEvent({
+        action: "login_failed",
+        email: data.email,
+        ip,
+        userAgent,
+        summary: "Failed sign-in",
+      })
+    );
     return { success: false, message: error.message };
   }
 
@@ -43,6 +57,17 @@ export async function login(formData: FormData) {
   cookieStore.set("access_token", resData.session.access_token);
   cookieStore.set("refresh_token", resData.session.refresh_token);
   cookieStore.set("role", role);
+
+  after(() =>
+    logAccessEvent({
+      action: "login",
+      userId: resData.user.id,
+      email: data.email,
+      ip,
+      userAgent,
+      summary: "Signed in",
+    })
+  );
 
   revalidatePath("/", "layout");
 

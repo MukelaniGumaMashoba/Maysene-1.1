@@ -39,9 +39,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Settings, MapPin, Plus, Edit, Trash2, Key, Copy, Check } from "lucide-react";
+import { Settings, MapPin, Plus, Edit, Trash2, Key, Copy, Check, Download } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { sortUserActivityRows } from "@/lib/users/user-activity";
 import {
   DriverFormFields,
   emptyDriverForm,
@@ -96,6 +97,7 @@ export default function SettingsPage() {
   const [isEditRoleOpen, setIsEditRoleOpen] = useState(false);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exportingUsers, setExportingUsers] = useState(false);
 
   useEffect(() => {
     fetchKlavaUsers();
@@ -113,11 +115,49 @@ export default function SettingsPage() {
         throw new Error(result.error);
       }
 
-      setUsers(result.users || []);
+      setUsers(sortUserActivityRows((result.users || []) as User[]));
     } catch (error) {
       toast.error("Failed to fetch users");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleExportUsers = async () => {
+    if (exportingUsers) return;
+    setExportingUsers(true);
+    try {
+      const response = await fetch("/api/users/export", { cache: "no-store" });
+
+      if (!response.ok) {
+        const json = await response.json().catch(() => ({}));
+        throw new Error(
+          (json as { error?: string })?.error ||
+            `Export failed (${response.status})`
+        );
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename="?([^"]+)"?/i);
+      const filename =
+        match?.[1] || `maysene-users-${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      toast.success("User activity exported");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to export users"
+      );
+    } finally {
+      setExportingUsers(false);
     }
   };
 
@@ -410,6 +450,15 @@ export default function SettingsPage() {
           <TabsContent value="users" className="space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-lg font-semibold">User Management</h3>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={handleExportUsers}
+                  disabled={exportingUsers}
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  {exportingUsers ? "Exporting..." : "Export Excel"}
+                </Button>
               <Dialog
                 open={isAddUserOpen}
                 onOpenChange={(open) => {
@@ -669,6 +718,7 @@ export default function SettingsPage() {
                   )}
                 </DialogContent>
               </Dialog>
+              </div>
             </div>
 
             <Card>

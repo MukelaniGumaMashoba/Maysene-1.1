@@ -1,39 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchMileageAt } from '@/lib/mileage/trip-mileage'
 
 const ROUTING_BASE_URL = process.env.NEXT_PUBLIC_ROUTING
-const API_KEY = process.env.MAYSENE_API_KEY
-
-type MileageReading = {
-  km: number | null
-  time: string | null
-  error?: string
-}
 
 const isValidDate = (value: string) => !Number.isNaN(Date.parse(value))
-
-async function fetchMileageAt(reg: string, at: string): Promise<MileageReading> {
-  const url = `${ROUTING_BASE_URL}/api/vehicle/${encodeURIComponent(reg)}/mileage/start?at=${encodeURIComponent(at)}`
-
-  const response = await fetch(url, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(API_KEY ? { 'x-api-key': API_KEY } : {}),
-    },
-    cache: 'no-store',
-  })
-
-  if (!response.ok) {
-    return { km: null, time: null, error: `HTTP ${response.status}` }
-  }
-
-  const payload = await response.json()
-  const data = payload?.data
-
-  return {
-    km: typeof data?.start_mileage === 'number' ? data.start_mileage : null,
-    time: data?.mileage_time ?? null,
-  }
-}
 
 /**
  * GET /api/vehicle/mileage/trip?reg=<registration>&openingAt=<iso>&closingAt=<iso>

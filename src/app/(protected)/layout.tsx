@@ -25,6 +25,8 @@ import {
   Package,
   ArrowRightLeft,
   Store,
+  History,
+  FileBarChart,
 } from "lucide-react";
 import GlobalProvider from "@/context/global-context/provider";
 
@@ -36,6 +38,8 @@ interface ProtectedLayoutProps {
 const roleNavigation = {
   "fleet manager": [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Load Plan", href: "/load-plan", Icon: <Route /> },
     { name: "Jobs", href: "/jobsFleet", Icon: <Briefcase /> },
     { name: "Workshop Jobs", href: "/workshop/jobWorkShop", Icon: <Wrench /> },
@@ -64,6 +68,8 @@ const roleNavigation = {
   ],
   "fleet_manager": [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Load Plan", href: "/load-plan", Icon: <Route /> },
     { name: "Jobs", href: "/jobsFleet", Icon: <Briefcase /> },
     { name: "Workshop Jobs", href: "/workshop/jobWorkShop", Icon: <Wrench /> },
@@ -92,6 +98,8 @@ const roleNavigation = {
   ],
   office: [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Jobs", href: "/jobsFleet", Icon: <Briefcase /> },
     { name: "Workshop Jobs", href: "/workshop/jobWorkShop", Icon: <Wrench /> },
     {
@@ -119,6 +127,8 @@ const roleNavigation = {
   admin: [
     // Workshop subsection
     { name: "Dashboard", href: "/workshop/dashboard", Icon: <ChartBar /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Jobs", href: "/workshop/jobs", Icon: <Briefcase /> },
     { name: "Workshop", href: "/workshop/callcenter", Icon: <Store /> },
     { name: "Drivers", href: "/drivers", Icon: <Users /> },
@@ -145,6 +155,8 @@ const roleNavigation = {
   ],
   fc: [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
+    { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Fleet Manager", href: "/fleetManager", Icon: <Truck /> },
     {
       name: "Inspections",
@@ -161,6 +173,7 @@ const roleNavigation = {
   ],
   "call centre": [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
     { name: "Jobs", href: "/jobs", Icon: <Briefcase /> },
     { name: "Call Center", href: "/callcenter", Icon: <Phone /> },
     {
@@ -189,6 +202,7 @@ const roleNavigation = {
   ],
   "cost centre": [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
+    { name: "Activity", href: "/activity", Icon: <History /> },
     { name: "Cost", href: "/ccenter", Icon: <Building2 /> },
     {
       name: "Qoute Management",
