@@ -118,7 +118,7 @@ function getAllowedPaths(role: string): string[] {
   return roles.find(r => r.name === role)?.path || []
 }
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
 
   //Thsi is new section If the user is accessing the /logout page, clear cookies and redirect
   if (req.nextUrl.pathname === '/logout') {
@@ -177,7 +177,7 @@ export async function middleware(req: NextRequest) {
         response = NextResponse.next()
         response.cookies.set('role', role, { path: '/', sameSite: 'lax' })
       } catch (error) {
-        console.error('Error in middleware:', error)
+        console.error('Error in proxy:', error)
         return NextResponse.redirect(new URL('/login', req.url))
       }
     }

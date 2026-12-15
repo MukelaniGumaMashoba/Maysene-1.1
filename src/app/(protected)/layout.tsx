@@ -38,7 +38,7 @@ interface ProtectedLayoutProps {
 const roleNavigation = {
   "fleet manager": [
     { name: "Dashboard", href: "/dashboard", Icon: <ChartBar /> },
-    { name: "Activity", href: "/activity", Icon: <History /> },
+    // { name: "Activity", href: "/activity", Icon: <History /> },
     { name: "Reports", href: "/reports-section", Icon: <FileBarChart /> },
     { name: "Load Plan", href: "/load-plan", Icon: <Route /> },
     { name: "Jobs", href: "/jobsFleet", Icon: <Briefcase /> },
