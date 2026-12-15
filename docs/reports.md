@@ -77,6 +77,24 @@ ordering, faster audit-change classification, and the shared mileage cache.
 - **User activity**: fetches Supabase Auth users with paginated `listUsers`
   instead of one call per user.
 
+## Actual KM
+
+Trips created from Load Plan usually have no stored `total_distance` /
+odometer fields, so report Actual KM originally showed 0. Activity, Overview
+and Load Plan Summary reports/exports now calculate actual KM per vehicle from
+the mileage feed over the selected report range:
+
+- opening reading at `from` 00:00:00 SAST
+- closing reading at `to` 23:59:59 SAST
+- vehicle actual KM = closing − opening
+
+Vehicle period mileage is allocated across its trips in range weighted by
+estimated KM (or equally when no estimates exist). Trips that already have a
+stored actual distance keep it, and the vehicle total is reduced by that
+amount so mileage is not double counted. Readings use the shared mileage cache
+(`report_mileage_cache`), and missing/negative readings leave existing values
+unchanged. The exact `Trip Summary` sheet keeps its per-trip mileage lookup.
+
 ## History vs today vs exports
 
 - **UI**: `get_trip_report_daily(p_from, p_to, p_dimension)` returns summary

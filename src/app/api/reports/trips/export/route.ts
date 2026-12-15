@@ -9,6 +9,7 @@ import {
   buildOverviewSheets,
   buildTurnaroundSheets,
 } from "@/lib/reports/export-builders";
+import { enrichBaseRowsActualKm } from "@/lib/reports/actual-km";
 import { buildLoadChangeSheets } from "@/lib/reports/load-change-export";
 import type {
   LoadChangeCategory,
@@ -101,15 +102,25 @@ export async function GET(request: NextRequest) {
         field,
         search,
       });
-    } else if (report === "overview" || report === "turnaround") {
+    } else if (report === "overview") {
       const rows = await getBaseRows(supabase, range.from, range.to);
-      sheets =
-        report === "overview"
-          ? buildOverviewSheets(rows)
-          : buildTurnaroundSheets(rows);
+      const enriched = await enrichBaseRowsActualKm(
+        rows,
+        range.from,
+        range.to,
+        { deadlineMs: 30000 }
+      );
+      sheets = buildOverviewSheets(enriched);
+    } else if (report === "turnaround") {
+      const rows = await getBaseRows(supabase, range.from, range.to);
+      sheets = buildTurnaroundSheets(rows);
     } else {
       const [rows, trips] = await Promise.all([
-        getBaseRows(supabase, range.from, range.to),
+        getBaseRows(supabase, range.from, range.to).then((baseRows) =>
+          enrichBaseRowsActualKm(baseRows, range.from, range.to, {
+            deadlineMs: 30000,
+          })
+        ),
         getAllTripsForExport(supabase, range.from, range.to),
       ]);
       const baseSheets =
